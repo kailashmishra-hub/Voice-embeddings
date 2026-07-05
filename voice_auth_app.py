@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import secrets
-import time
 import wave
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
@@ -26,7 +25,6 @@ VOICE_MODEL_SOURCE = "speechbrain/spkrec-ecapa-voxceleb"
 VOICE_TOKEN_VERSION = 3
 DEFAULT_THRESHOLD = 0.55
 RECORDING_SAMPLE_RATE = 16000
-RECORDING_SECONDS = 10
 
 
 st.set_page_config(page_title=APP_TITLE, page_icon="VA", layout="centered")
@@ -152,31 +150,6 @@ def read_audio(uploaded_file: Any) -> tuple[np.ndarray, int]:
     if samples.size == 0:
         raise ValueError("No audio was captured.")
     return samples, sample_rate
-
-
-def samples_to_wav_bytes(samples: np.ndarray, sample_rate: int) -> bytes:
-    clipped = np.clip(samples, -1.0, 1.0)
-    pcm = (clipped * 32767).astype(np.int16)
-    output = BytesIO()
-    with wave.open(output, "wb") as audio:
-        audio.setnchannels(1)
-        audio.setsampwidth(2)
-        audio.setframerate(sample_rate)
-        audio.writeframes(pcm.tobytes())
-    return output.getvalue()
-
-
-def record_from_local_microphone(duration_seconds: float) -> tuple[np.ndarray, int, bytes]:
-    try:
-        import sounddevice as sd
-    except ImportError as exc:
-        raise ValueError("The sounddevice package is required for live microphone recording.") from exc
-
-    frame_count = int(RECORDING_SAMPLE_RATE * duration_seconds)
-    recording = sd.rec(frame_count, samplerate=RECORDING_SAMPLE_RATE, channels=1, dtype="float32")
-    sd.wait()
-    samples = np.asarray(recording, dtype=np.float32).reshape(-1)
-    return samples, RECORDING_SAMPLE_RATE, samples_to_wav_bytes(samples, RECORDING_SAMPLE_RATE)
 
 
 @st.cache_resource(show_spinner=False)
@@ -323,57 +296,29 @@ def token_preview(token_hash: str) -> str:
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
-def voice_sample_input(label: str, key: str, recording_seconds: int = RECORDING_SECONDS) -> Any:
-    st.caption(f"Recording time: {recording_seconds} seconds")
-    if st.button(f"Record {label}", key=f"{key}_record", type="primary"):
-        countdown = st.empty()
-        countdown.metric("Recording ends in", f"{recording_seconds}s")
-        start_time = time.monotonic()
-        recording_error = None
-        samples = None
-        sample_rate = None
-        wav_bytes = None
-        try:
-            import sounddevice as sd
+def voice_sample_input(label: str, key: str) -> Any:
+    st.caption("Use the microphone recorder below and say the full sentence clearly.")
+    recording = st.audio_input(
+        label,
+        sample_rate=RECORDING_SAMPLE_RATE,
+        key=f"{key}_browser_audio",
+        help="Records from the user's browser microphone. Allow microphone access when prompted.",
+    )
+    if not recording:
+        return None
 
-            frame_count = int(RECORDING_SAMPLE_RATE * recording_seconds)
-            recording = sd.rec(frame_count, samplerate=RECORDING_SAMPLE_RATE, channels=1, dtype="float32")
-            while True:
-                elapsed = time.monotonic() - start_time
-                remaining = max(0, recording_seconds - int(elapsed))
-                countdown.metric("Recording ends in", f"{remaining}s")
-                if elapsed >= recording_seconds:
-                    break
-                time.sleep(0.2)
-            sd.wait()
-            samples = np.asarray(recording, dtype=np.float32).reshape(-1)
-            sample_rate = RECORDING_SAMPLE_RATE
-            wav_bytes = samples_to_wav_bytes(samples, sample_rate)
-        except ImportError:
-            recording_error = "The sounddevice package is required for live microphone recording."
-        except Exception as exc:
-            recording_error = f"Could not access the local microphone: {exc}"
+    try:
+        samples, sample_rate = read_audio(recording)
+    except ValueError as exc:
+        st.error(str(exc))
+        return None
 
-        if recording_error:
-            countdown.empty()
-            st.error(recording_error)
-            return None
-
-        countdown.metric("Recording complete", "0s")
-        if samples is None or sample_rate is None or wav_bytes is None:
-            st.error("No audio was captured.")
-            return None
-
-        st.session_state[f"{key}_audio"] = {
-            "samples": samples,
-            "sample_rate": sample_rate,
-            "wav_bytes": wav_bytes,
-        }
-        st.success("Recording captured.")
-
-    audio = st.session_state.get(f"{key}_audio")
-    if audio:
-        st.audio(audio["wav_bytes"], format="audio/wav")
+    audio = {
+        "samples": samples,
+        "sample_rate": sample_rate,
+        "wav_bytes": recording.getvalue(),
+    }
+    st.session_state[f"{key}_audio"] = audio
     return audio
 
 

@@ -28,7 +28,7 @@ http://localhost:8501
 - Register with mobile number.
 - Verify the demo OTP shown in the UI.
 - Enter Name, Age, and Place.
-- Record the generated sentence for 10 seconds.
+- Record the generated sentence using the browser microphone.
 - Store the SpeechBrain speaker embedding locally.
 - Log in with phone number, OTP, and a fresh voice recording of the same sentence.
 
@@ -40,4 +40,4 @@ The demo stores user records in `voice_auth_data/users.json`. Raw audio is not s
 - Replace local JSON storage with a database.
 - Store embeddings securely.
 - Add phrase verification if the full sentence must be enforced.
-- For remote hosting, browser-side recording is needed. The current local app records through the server machine's microphone with `sounddevice`.
+- Browser-side recording is used so hosted users can record from their own microphone.
