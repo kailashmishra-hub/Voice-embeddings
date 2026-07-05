@@ -1,0 +1,7 @@
+streamlit>=1.36.0
+numpy>=2.0.0
+scipy>=1.14.0
+sounddevice>=0.5.5
+speechbrain>=1.1.0
+torch>=2.1.0
+torchaudio>=2.1.0

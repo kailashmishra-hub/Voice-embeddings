@@ -1,0 +1,10 @@
+__pycache__/
+.pytest_cache/
+.idea/
+.env
+*.log
+generated_projects/
+chatgpt_app/outputs/
+chatgpt_app/node_modules/
+chatgpt_app/dist/
+voice_auth_data/
